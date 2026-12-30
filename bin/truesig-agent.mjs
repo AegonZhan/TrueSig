@@ -13,7 +13,7 @@ Zero dependencies. Sandbox only.`);
 }
 
 async function fetchJson(url, opts) {
-  const res = await fetch(url, opts);
+  const res = await fetch(url, { ...opts, redirect: 'error', signal: AbortSignal.timeout(30000) });
   const body = await res.json();
   return { res, body };
 }
@@ -27,9 +27,17 @@ async function main() {
       'owner-id': { type: 'string', default: 'demo-owner' },
     },
   });
-  if (values.help || !positionals.length) return help();
-  const base = new URL(values.url).origin;
+  if (values.help) return help();
   const cmd = positionals[0];
+  const commands = ['exists', 'sig-via-work', 'sig-via-x402-sandbox'];
+  if (cmd !== 'discover' && !commands.includes(cmd)) throw new Error('Missing or unknown command. Use --help.');
+  if (positionals.length !== (cmd === 'discover' ? 1 : 4)) throw new Error('Invalid arguments. Use --help.');
+  if (!/^[A-Za-z0-9_.-]{1,80}$/.test(values['owner-id'])) throw new Error('Invalid owner ID');
+  const url = new URL(values.url);
+  if (url.protocol !== 'http:' || !['127.0.0.1', 'localhost'].includes(url.hostname)
+      || url.port === '4173' || url.username || url.password || url.pathname !== '/' || url.search || url.hash)
+    throw new Error('Expected local HTTP gateway origin');
+  const base = url.origin;
 
   if (cmd === 'discover') {
     const { res, body } = await fetchJson(base + '/.well-known/agent-service.json');
@@ -39,7 +47,7 @@ async function main() {
   }
 
   const [, ecosystem, pkg, symbol] = positionals;
-  if (!ecosystem || !pkg || !symbol) throw new Error('Missing <ecosystem> <package> <symbol>');
+  if (!['node', 'python'].includes(ecosystem) || !pkg?.trim() || !symbol?.trim()) throw new Error('Missing <ecosystem> <package> <symbol>');
   const reqBody = JSON.stringify({ ecosystem, package: pkg, symbol });
 
   if (cmd === 'exists') {
@@ -95,10 +103,9 @@ async function main() {
     return;
   }
 
-  throw new Error('Unknown command: ' + cmd);
 }
 
 main().catch(err => {
   console.error(err.message);
-  process.exit(1);
+  process.exitCode = 1;
 });

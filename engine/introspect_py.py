@@ -1,5 +1,8 @@
 """Read-only Python API introspection for TrueSig. Never installs packages."""
+import contextlib
 import difflib
+import os
+from pathlib import Path
 from hashlib import sha256
 import importlib
 import importlib.metadata
@@ -8,8 +11,19 @@ import json
 import re
 import sys
 
-PKG_RE = re.compile(r"^[A-Za-z0-9_.-]{1,80}$")
-SYM_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_.]{0,120}$")
+NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*")
+# Importing a module executes its initialization. Trust exact names only.
+TRUSTED = set("""
+abc argparse asyncio base64 binascii bisect builtins calendar collections collections.abc
+concurrent.futures contextlib copy csv dataclasses datetime decimal difflib enum
+fractions functools glob gzip hashlib heapq hmac html http.client http.server
+importlib importlib.metadata inspect io itertools json json.decoder json.encoder
+logging math operator optparse os os.path pathlib pickle pprint random re
+secrets shutil socket sqlite3 ssl statistics string struct subprocess sys
+tempfile textwrap threading time timeit types typing unicodedata urllib.parse
+urllib.request uuid warnings xml.etree.ElementTree zipfile zlib pdfplumber pypdf
+""".split())
+TRUSTED.update(os.environ.get("TRUESIG_TRUSTED_MODULES", "").split(","))
 DEP_RE = re.compile(r"\b(deprecated|DeprecationWarning|PendingDeprecationWarning)\b", re.I)
 REPL_RE = re.compile(r"(?:use|replaced by|prefer|instead use)\s+([`'\"]?[A-Za-z_][A-Za-z0-9_.()]{1,60}[`'\"]?)", re.I)
 STDLIB = getattr(sys, "stdlib_module_names", frozenset())
@@ -41,9 +55,20 @@ def package_version(pkg):
             return None
 
 
+def stable(text):
+    return re.sub(r" at 0x[0-9a-fA-F]+>", ">", text)
+
+
+def safe_doc(obj):
+    try:
+        return (inspect.getdoc(obj) or "")[:16384].strip()
+    except Exception:
+        return ""
+
+
 def safe_repr(val):
     try:
-        text = repr(val)
+        text = stable(repr(val))
     except Exception:
         return "<unrepresentable>"
     return text if len(text) <= 80 else text[:77] + "..."
@@ -59,7 +84,14 @@ def check_deprecation(obj, doc):
             hint = m.group(1).strip("`'\"")
     if not deprecated:
         try:
-            src = inspect.getsource(obj)
+            if not (inspect.isfunction(obj) or inspect.isclass(obj) or inspect.ismethod(obj)):
+                return False, None
+            path = Path(inspect.getsourcefile(obj)).resolve()
+            if (path.suffix != ".py" or not path.is_file()
+                    or not path.is_relative_to(Path(sys.base_prefix).resolve())
+                    or path.stat().st_size > 512 * 1024):
+                return False, None
+            src = inspect.getsource(obj)[:32768]
             if "DeprecationWarning" in src or "@deprecated" in src:
                 deprecated = True
                 m = REPL_RE.search(src)
@@ -71,25 +103,29 @@ def check_deprecation(obj, doc):
 
 
 def inspect_symbol(req):
-    pkg = str(req.get("package", "")).strip()
-    sym = str(req.get("symbol", "")).strip()
-    want_ver = req.get("version")
-    if want_ver is not None:
-        want_ver = str(want_ver).strip() or None
-
-    if not PKG_RE.fullmatch(pkg) or ".." in pkg or pkg.startswith("."):
+    if not isinstance(req, dict):
+        return {"data_only": True, "error": "InvalidQuery"}
+    pkg, sym, want_ver = (req.get(k) for k in ("package", "symbol", "version"))
+    if not isinstance(pkg, str) or len(pkg) > 80 or not NAME.fullmatch(pkg):
         return {"data_only": True, "error": "InvalidPackageName"}
-    if not SYM_RE.fullmatch(sym) or ".." in sym:
+    if not isinstance(sym, str) or len(sym) > 121 or not NAME.fullmatch(sym):
         return {"data_only": True, "error": "InvalidSymbolName"}
+    if want_ver is not None and (not isinstance(want_ver, str)
+                                 or not re.fullmatch(r"[A-Za-z0-9_.+-]{1,80}", want_ver)):
+        return {"data_only": True, "error": "InvalidVersion"}
+    if pkg not in TRUSTED:
+        return {"data_only": True, "error": "ModuleNotTrusted"}
 
     parts = sym.split(".")
-    if any(p.startswith("__") and p.endswith("__") for p in parts):
+    if any(p.startswith("__") for p in parts):
         return {"data_only": True, "error": "ForbiddenSymbol"}
 
-    installed_ver = package_version(pkg)
     try:
         mod = importlib.import_module(pkg)
-    except Exception:
+        installed_ver = package_version(pkg)
+    except ModuleNotFoundError as exc:
+        if exc.name not in (pkg, pkg.split(".")[0]):
+            return {"data_only": True, "error": "ImportFailed"}
         return {
             "data_only": True,
             "ecosystem": "python",
@@ -103,21 +139,25 @@ def inspect_symbol(req):
             "warnings": [f"Package '{pkg}' is not installed in the local sandbox environment."],
         }
 
+    except (Exception, SystemExit):
+        return {"data_only": True, "error": "ImportFailed"}
+
     obj = mod
     parent = mod
     missing_at = None
-    for part in parts:
+    for index, part in enumerate(parts):
         parent = obj
-        if hasattr(obj, part):
-            obj = getattr(obj, part)
-        else:
+        try:
+            obj = inspect.getattr_static(parent, part)
+            if isinstance(obj, (staticmethod, classmethod)):
+                obj = obj.__get__(None, parent if isinstance(parent, type) else type(parent))
+        except AttributeError:
             missing_at = part
             break
 
-    version_match = (
-        True if not want_ver
-        else bool(installed_ver and (want_ver in installed_ver or installed_ver == want_ver))
-    )
+    local = (installed_ver or "").removeprefix("stdlib-py")
+    version_match = (not want_ver or want_ver in (installed_ver, local)
+                     or local.startswith(want_ver + "."))
     warnings = []
     if want_ver and not version_match:
         warnings.append(
@@ -136,9 +176,10 @@ def inspect_symbol(req):
     }
 
     if missing_at is not None:
-        pool = [name for name in dir(parent) if not name.startswith("_")]
+        pool = [name for name in vars(parent) if not name.startswith("_")] if (
+            inspect.ismodule(parent) or inspect.isclass(parent)) else []
         matches = difflib.get_close_matches(missing_at, pool, n=5, cutoff=0.45)
-        prefix = sym[: sym.rfind(".") + 1] if "." in sym else ""
+        prefix = ".".join(parts[:index]) + "." if index else ""
         res = {
             **base,
             "exists": False,
@@ -148,7 +189,7 @@ def inspect_symbol(req):
         res["evidence_sha256"] = sha256(json.dumps(res, sort_keys=True).encode("utf-8")).hexdigest()
         return res
 
-    doc = (inspect.getdoc(obj) or "").strip()
+    doc = safe_doc(obj)
     doc_summary = doc.splitlines()[0][:240] if doc else ""
     deprecated, hint = check_deprecation(obj, doc)
 
@@ -158,7 +199,7 @@ def inspect_symbol(req):
         deprecated = True
         hint = KNOWN_DEPRECATED[root_pkg]
     if not deprecated:
-        mod_doc = (inspect.getdoc(mod) or "").strip()
+        mod_doc = safe_doc(mod)
         if mod_doc and DEP_RE.search(mod_doc):
             deprecated = True
             m = REPL_RE.search(mod_doc)
@@ -170,7 +211,7 @@ def inspect_symbol(req):
     return_annotation = None
     try:
         sig = inspect.signature(obj)
-        sig_str = f"{pkg}.{sym}{sig}"
+        sig_str = stable(f"{pkg}.{sym}{sig}")
         for p in sig.parameters.values():
             params.append({
                 "name": p.name,
@@ -183,7 +224,10 @@ def inspect_symbol(req):
             })
         if sig.return_annotation is not inspect.Signature.empty:
             return_annotation = str(sig.return_annotation)[:80]
-    except (TypeError, ValueError):
+    except Exception:
+        params = []
+        if callable(obj):
+            warnings.append("Signature unavailable via inspect.")
         sig_str = f"{pkg}.{sym} ({type(obj).__name__})"
 
     res = {
@@ -208,11 +252,14 @@ def inspect_symbol(req):
 
 
 def main():
-    raw = sys.stdin.buffer.read().decode("utf-8") if len(sys.argv) < 2 else sys.argv[1]
     try:
-        req = json.loads(raw)
-        out = inspect_symbol(req)
-    except Exception:
+        raw = sys.stdin.buffer.read(8193) if len(sys.argv) < 2 else sys.argv[1].encode()
+        if len(raw) > 8192:
+            raise ValueError()
+        req = json.loads(raw.decode("utf-8"))
+        with open(os.devnull, "w") as sink, contextlib.redirect_stdout(sink):
+            out = inspect_symbol(req)
+    except (Exception, SystemExit):
         sys.stdout.buffer.write(json.dumps({"data_only": True, "error": "IntrospectionFailed"}).encode("utf-8"))
         return 1
     sys.stdout.buffer.write(json.dumps(out, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))

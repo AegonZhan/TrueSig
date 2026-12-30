@@ -183,3 +183,8 @@ footer {
   .form-grid { grid-template-columns: 1fr }
   .presets button, .actions button { flex: 1 1 auto }
 }
+
+[hidden] { display: none !important }
+.rail, .bar > *, .kv > * { min-width: 0 }
+.meta, .kv, .status, .notice, .alert, .doc { overflow-wrap: anywhere }
+.bar, .mast, .badges { flex-wrap: wrap }

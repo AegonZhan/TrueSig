@@ -64,5 +64,30 @@ class TestPyIntrospect(unittest.TestCase):
         self.assertEqual(data["error"], "ForbiddenSymbol")
 
 
+    def test_rejects_untrusted_imports_and_invalid_segments(self):
+        for pkg, sym in [("this", "s"), ("json.", "loads"), ("json", "x.2"),
+                         ("json", "loads."), (["json"], "dumps"), ("json", None)]:
+            with self.subTest(pkg=pkg, sym=sym):
+                code, data = query({"package": pkg, "symbol": sym})
+                self.assertNotEqual(code, 0)
+                self.assertIn("error", data)
+
+    def test_version_components_and_nested_suggestions(self):
+        _, data = query({"package": "json", "symbol": "dumpp.child",
+                         "version": str(sys.version_info.minor)})
+        self.assertFalse(data["version_match"])
+        self.assertIn("json.dumps", data["suggestions"])
+
+    def test_source_and_signature_failure_are_nonfatal(self):
+        from unittest.mock import patch
+        from engine.introspect_py import inspect_symbol
+        with patch("inspect.getsource", side_effect=OSError()), \
+                patch("inspect.signature", side_effect=RuntimeError()):
+            data = inspect_symbol({"package": "json", "symbol": "dumps"})
+        self.assertTrue(data["exists"])
+        self.assertTrue(data["warnings"])
+        self.assertEqual(data["parameters"], [])
+
+
 if __name__ == "__main__":
     unittest.main()

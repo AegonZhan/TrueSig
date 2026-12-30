@@ -48,6 +48,8 @@ export function createPayments(clock = Date.now) {
     for (const [id, deadline] of used) {
       if (deadline <= now) used.delete(id);
     }
+    // Never evict a live nonce to make room for another voucher.
+    if (used.size >= 10000) throw Object.assign(new Error('VoucherCapacity'), { status: 503 });
     used.set(nonce, expires_at);
     return encode({
       success: true,

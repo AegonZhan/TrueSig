@@ -1,6 +1,6 @@
 # TrueSig
 
-> Deterministic real-code API signature verifier for AI agents. Catches hallucinated symbols, extracts exact parameter signatures and deprecation hints, caches results infinitely, and exposes dual-rail HTTP 402 access (owner-consented microtasks + x402 v2 sandbox).
+> Deterministic real-code API signature verifier for AI agents. Catches hallucinated symbols, extracts exact parameter signatures and deprecation hints, caches results within a process, and exposes dual-rail HTTP 402 access (owner-consented microtasks + x402 v2 sandbox).
 
 ## Discovery
 - [Agent Service Card](/.well-known/agent-service.json): Capabilities, supported ecosystems, pricing, and live cache stats.
@@ -14,5 +14,23 @@
 - `POST /v1/work/submit`: Verifies canary answer + schema and returns HMAC-signed `X-Access-Receipt` (5 credits).
 
 ## Safety
-- Read-only introspection on pre-installed Python packages and allowlisted Node built-in modules only.
+- Read-only introspection on trusted pre-installed Python modules and allowlisted Node built-in modules only.
 - Loopback binding only (`127.0.0.1`), strict CSP, zero remote installs, zero real funds, `data_only: true`.
+
+## MCP stdio
+
+Run with Node 24 from the repository root. Claude Code, Cursor and Antigravity can use this local configuration. Adjust the script path if the client starts elsewhere. For a Smithery local stdio adapter, use the same command and args. No HTTP gateway is needed.
+
+```json
+{
+  "mcpServers": {
+    "truesig": { "command": "node", "args": ["mcp/server.mjs"] }
+  }
+}
+```
+
+`truesig_exists` and `truesig_signature` accept the arguments below plus optional string `version`. Local stdio directly invokes the inspector. Only HTTP uses the 402 gate. Cache limits are 2000 entries and 16 MiB serialized per process. Python uses `PYTHON_BIN` or `python` with `-I`. Imports execute initialization code. Only modules trusted in `engine/introspect_py.py` are enabled. Operators may extend `TRUESIG_TRUSTED_MODULES` with comma-separated exact trusted names. Check `warnings` when a native signature is opaque (`…`).
+
+```json
+{"ecosystem":"python","package":"json","symbol":"dumps"}
+```

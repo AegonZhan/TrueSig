@@ -32,7 +32,26 @@ function setStatus(pair, bad = false) {
   $('status').classList.toggle('bad', bad);
 }
 
+function clearView(changeInput = false) {
+  lastOffer = null;
+  $('gatePanel').hidden = true;
+  $('x402Offer').textContent = '';
+  $('resultPanel').hidden = true;
+  $('consent').checked = false;
+  if (changeInput) activeReceipt = null;
+  lastData = lastModePair = null;
+  $('modeBadge').textContent = $('cacheBadge').textContent = '';
+  $('paramBody').replaceChildren();
+  setStatus(null);
+}
+
+$('ownerId').oninput = () => {
+  activeReceipt = null;
+  $('consent').checked = false;
+};
+
 function setBusy(flag) {
+  for (const node of document.querySelectorAll('[data-preset], #eco, #pkg, #sym, #ver, #ownerId, #consent')) node.disabled = flag;
   busy = flag;
   for (const id of ['btnExists', 'btnSig', 'btnWork', 'btnX402']) $(id).disabled = flag;
 }
@@ -42,7 +61,7 @@ function payload() {
     ecosystem: $('eco').value,
     package: $('pkg').value.trim(),
     symbol: $('sym').value.trim(),
-    version: $('ver').value.trim() || null,
+    version: $('ver').value.trim() || undefined,
   };
 }
 
@@ -141,6 +160,7 @@ function renderResult(data, modePair) {
 
 async function runExists() {
   if (busy) return;
+  clearView();
   setBusy(true);
   setStatus(['Running free exists probe…', '正在执行免费存在探针…']);
   try {
@@ -163,6 +183,7 @@ async function runExists() {
 
 async function runSignature(headers = {}) {
   if (busy) return;
+  clearView();
   setBusy(true);
   setStatus(['Requesting full signature…', '正在请求完整签名…']);
   try {
@@ -173,6 +194,7 @@ async function runSignature(headers = {}) {
     });
     const data = await res.json();
     if (res.status === 402) {
+      activeReceipt = null;
       lastOffer = JSON.parse(atob(res.headers.get('PAYMENT-REQUIRED')));
       $('x402Offer').textContent = JSON.stringify({
         x402Version: lastOffer.x402Version,
@@ -186,7 +208,7 @@ async function runSignature(headers = {}) {
     if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
     renderResult(data, ['FULL SIGNATURE', '完整签名']);
     $('gatePanel').hidden = true;
-    setStatus(['Verified signature unlocked!', '真签名核验完成！']);
+    setStatus(data.exists ? ['Verification complete.', '真签名核验完成！'] : ['Symbol not found.', '符号不存在。'], !data.exists);
     await refreshCacheStats();
   } catch (err) {
     setStatus(['Error: ' + err.message, '错误：' + err.message], true);
@@ -201,6 +223,7 @@ async function runWork() {
     setStatus(['Check owner consent first.', '请先勾选主人一次性授权。'], true);
     return;
   }
+  $('consent').checked = false;
   const owner_id = $('ownerId').value.trim() || 'demo-owner';
   const consent = JSON.stringify({
     owner_id,
@@ -240,12 +263,20 @@ async function runX402() {
 
 for (const btn of document.querySelectorAll('[data-preset]')) {
   btn.onclick = () => {
+    clearView(true);
     const p = PRESETS[btn.dataset.preset];
     $('eco').value = p.ecosystem;
     $('pkg').value = p.package;
     $('sym').value = p.symbol;
     $('ver').value = p.version;
     for (const b of document.querySelectorAll('[data-preset]')) b.classList.toggle('active', b === btn);
+  };
+}
+
+for (const id of ['eco', 'pkg', 'sym', 'ver']) {
+  $(id).oninput = () => {
+    clearView(true);
+    for (const b of document.querySelectorAll('[data-preset]')) b.classList.remove('active');
   };
 }
 

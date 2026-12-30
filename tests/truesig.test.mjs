@@ -1,3 +1,5 @@
+import { createAuth, fromBase64 } from '../src/auth.mjs';
+import { createPayments } from '../src/x402.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
@@ -36,7 +38,7 @@ test('discovery endpoints work and leak zero local paths', async () => {
       const res = await fetch(base + p);
       assert.equal(res.status, 200);
       const text = await res.text();
-      assert.ok(!/[A-Za-z]:\\Users\\|D:\\ai-project/i.test(text));
+      assert.ok(!/\b[A-Za-z]:[\\/]/i.test(text));
     }
   });
 });
@@ -163,4 +165,69 @@ test('CLI completes discover, exists, work rail, and x402 sandbox', async () => 
     assert.equal(x.rail, 'x402-sandbox');
     assert.equal(x.result.exists, true);
   });
+});
+
+test('concurrent HTTP redemption admits only one voucher and the issued credits', async () => {
+  await withServer(async base => {
+    const post = (path, headers, body) => fetch(base + '/v1/' + path, { method: 'POST', headers, body });
+    const path = 'signature';
+    const body = JSON.stringify({ ecosystem: 'node', package: 'fs', symbol: 'readFile' });
+    const request = async headers => {
+      const res = await post(path, { 'content-type': 'application/json', ...headers }, body);
+      await res.json();
+      return res.status;
+    };
+    const proof = sandboxSignature(await (await post(path)).json());
+    const voucher = { 'payment-signature': proof };
+    assert.deepEqual((await Promise.all([request(voucher), request(voucher)])).sort(), [200, 402]);
+    const bad = makeConsent('test', { expires_at: '2099-02-31T12:00:00Z' });
+    assert.equal((await post('work/challenge', { 'x-owner-consent': bad })).status, 403);
+    const ch = await (await post('work/challenge', { 'x-owner-consent': makeConsent('test') })).json();
+    const grant = await (await post('work/submit', {}, JSON.stringify(solveWork(ch)))).json();
+    const headers = { 'x-access-receipt': grant.receipt };
+    for (let i = 1; i < grant.credits; i++) assert.equal(await request(headers), 200);
+    assert.deepEqual((await Promise.all([request(headers), request(headers)])).sort(), [200, 402]);
+  });
+});
+
+test('CLI errors are nonzero, local and path-free', async () => {
+  const cli = new URL('../bin/truesig-agent.mjs', import.meta.url);
+  for (const args of [[], ['discover', 'extra'], ['discover', '--url', 'https://invalid.invalid'],
+    ['discover', '--url', 'file:///'], ['discover', '--owner-id', 'a b'], ['bad'], ['exists', 'other', 'x', 'y']]) {
+    await assert.rejects(execFileAsync(process.execPath, [fileURLToPath(cli), ...args]), err =>
+      err.code === 1 && !err.stdout && !!err.stderr && !err.stderr.includes(process.cwd()));
+  }
+});
+
+test('strict HTTP input and malformed UTF-8 are rejected', async () => {
+  await withServer(async base => {
+    const q = { ecosystem: 'python', package: 'json', symbol: 'dumps' };
+    for (const body of ['{', 'null', '[]', ...Object.keys({ ...q, version: '' }).map(k => JSON.stringify({ ...q, [k]: ['json'] })),
+      Buffer.from([34, 255, 34])]) {
+      assert.equal((await fetch(base + '/v1/exists', { method: 'POST', body })).status, 400);
+    }
+  });
+});
+
+test('auth and sandbox expiry, quota, tamper and cross-process isolation', () => {
+  let now = Date.now();
+  const auth = createAuth(() => now);
+  const consent = makeConsent('owner', { max_tasks_per_day: 1 });
+  const job = auth.challenge(consent);
+  assert.throws(() => auth.challenge(consent), /DailyQuota/);
+  const { receipt } = auth.submit(solveWork(job));
+  assert.equal(createAuth().valid(receipt), false);
+  assert.equal(auth.valid(receipt + 'x'), false);
+  const payments = createPayments(() => now);
+  const offer = payments.required;
+  const voucher = sandboxSignature(offer);
+  assert.equal(createPayments().valid(voucher), false);
+  assert.equal(payments.valid(voucher), true);
+  const modified = fromBase64(voucher);
+  modified.accepted.amount = '0';
+  assert.equal(payments.valid(btoa(JSON.stringify(modified))), false);
+  assert.equal(fromBase64(Buffer.from([34, 255, 34]).toString('base64')), undefined);
+  now += 3600000;
+  assert.equal(auth.spend(receipt), false);
+  assert.equal(payments.redeem(voucher), false);
 });

@@ -15,7 +15,7 @@ export function fromBase64(header) {
   if (typeof header !== 'string' || !header.length || header.length > 8192) return;
   const bytes = Buffer.from(header, 'base64');
   if (bytes.toString('base64') !== header) return;
-  try { return JSON.parse(bytes.toString('utf8')); } catch { return; }
+  try { return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)); } catch { return; }
 }
 
 function reject(status, code, reputation) {
@@ -26,7 +26,10 @@ function consent(header, now) {
   let value;
   try { value = JSON.parse(header); } catch { value = fromBase64(header); }
   const { owner_id, scope, max_tasks_per_day, expires_at } = value ?? {};
-  const expiry = typeof expires_at === 'string' && /T.*(?:Z|[+-]\d\d:\d\d)$/.test(expires_at)
+  const stamp = typeof expires_at === 'string' &&
+    /^(\d{4}-\d\d-\d\d)T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/.exec(expires_at);
+  const date = stamp && Date.parse(stamp[1]);
+  const expiry = Number.isFinite(date) && new Date(date).toISOString().startsWith(stamp[1])
     ? Date.parse(expires_at) : NaN;
   const scopes = Array.isArray(scope) ? scope : [scope];
   if (typeof owner_id !== 'string' || !/^[A-Za-z0-9_.-]{1,80}$/.test(owner_id)
