@@ -50,6 +50,16 @@ test('real stdio lifecycle, protocol errors and tool boundaries', { timeout: 300
   send({ method: 'ignored/notification' });
   assert.deepEqual(await rpc('ping'), {});
   const { tools } = await rpc('tools/list');
+  function checkDescriptions(schema, path) {
+    for (const [key, property] of Object.entries(schema.properties ?? {})) {
+      const label = path + '.' + key;
+      assert.equal(typeof property.description, 'string', label);
+      assert.ok(property.description.trim(), label);
+      checkDescriptions(property, label);
+    }
+    if (schema.items) checkDescriptions(schema.items, path + '[]');
+  }
+  for (const tool of tools) checkDescriptions(tool.inputSchema, tool.name);
   assert.deepEqual(tools.map(t => t.name), ['truesig_exists', 'truesig_signature']);
   assert.ok(tools.every(t => t.inputSchema.type === 'object'));
   assert.ok(tools.every(t => !('oneOf' in t.inputSchema) && !('anyOf' in t.inputSchema) && !('allOf' in t.inputSchema)));

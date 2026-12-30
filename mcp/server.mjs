@@ -5,7 +5,7 @@ const { inspect } = createInspector();
 const inputSchema = {
   type: 'object', additionalProperties: false, required: ['ecosystem', 'package', 'symbol'],
   properties: {
-    ecosystem: { type: 'string', enum: ['python', 'node'] },
+    ecosystem: { description: 'Runtime to inspect, either Python modules or Node.js built-ins.', type: 'string', enum: ['python', 'node'] },
     package: {
       type: 'string', minLength: 1, maxLength: 80,
       description: 'Trusted package name. Python supports allowlisted modules only; Node accepts built-in names such as crypto or node:crypto.',
