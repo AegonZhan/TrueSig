@@ -223,6 +223,13 @@ test('auth and sandbox expiry, quota, tamper and cross-process isolation', () =>
   const voucher = sandboxSignature(offer);
   assert.equal(createPayments().valid(voucher), false);
   assert.equal(payments.valid(voucher), true);
+  assert.equal(fromBase64('A'.repeat(8196)), undefined);
+  for (const nonce of ['x'.repeat(4096), null, 123, '']) {
+    const altered = fromBase64(voucher);
+    altered.payload.nonce = nonce;
+    assert.equal(payments.redeem(btoa(JSON.stringify(altered))), false);
+  }
+  assert.equal(payments.valid(voucher), true);
   const modified = fromBase64(voucher);
   modified.accepted.amount = '0';
   assert.equal(payments.valid(btoa(JSON.stringify(modified))), false);

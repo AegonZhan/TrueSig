@@ -8,7 +8,8 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 ENV PYTHON_BIN=python3
-COPY --chown=node:node . /app
+COPY . /app
+RUN chmod -R a-w /app
 USER node
 
 RUN test -r mcp/server.mjs && test -w /tmp \

@@ -81,6 +81,8 @@ test('real stdio lifecycle, protocol errors and tool boundaries', { timeout: 300
   const first = await tool(b, n);
   assert.deepEqual(first.parameters.map(p => p.name), ['a', 'b']);
   assert.equal((await tool(a, { ...n, package: 'node:crypto' })).cache, 'hit');
+  for (const [field, size] of [['package', 80], ['symbol', 121], ['version', 80]])
+    await tool(b, { ...q, [field]: ' '.repeat(size) + (q[field] ?? '1') }, true);
   await tool(b, { ...q, symbol: [] }, true);
   await tool(b, { ...q, package: 'this' }, true);
   send({ method: 'ping', id: 'string-id' });

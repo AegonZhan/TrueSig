@@ -39,6 +39,9 @@ test('nested defaults, destructuring, comments and arrows preserve parameter bou
 test('dts matches complete tokens, adjacent docs and nested multiline types', () => {
   const query = name => inspectDtsFile(new URL('sample.d.ts', import.meta.url), 'p', '1', name);
   for (const name of ['create', 'fake', 'map']) assert.equal(query(name).exists, false);
+  assert.equal(query('phantom').exists, false);
+  assert.equal(query('withDocs').signature, 'function withDocs(): void');
+  assert.equal(query('older').deprecated, true);
   const m = query('mapValues');
   assert.equal(m.deprecated, false);
   assert.ok(m.signature.endsWith('Promise<{ ok: boolean; value: T }>'));

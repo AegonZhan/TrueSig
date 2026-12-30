@@ -41,7 +41,8 @@ export function createPayments(clock = Date.now) {
         || !isDeepStrictEqual(proof.resource, resource)) return false;
     const { nonce, expires_at, signature } = proof.payload ?? {};
     const now = clock();
-    if (typeof nonce !== 'string' || used.has(nonce)
+    if (typeof nonce !== 'string' || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(nonce)
+        || used.has(nonce)
         || !Number.isSafeInteger(expires_at) || expires_at <= now
         || !signer.verify(claims(nonce, expires_at), signature)) return false;
     if (!redeem) return true;

@@ -44,7 +44,7 @@ function closeMatches(target, candidates) {
 // Keep literal contents opaque and preserve offsets for exact source slices.
 function tokenize(source) {
   const tokens = [];
-  const pattern = /\/\*[\s\S]*?\*\/|\/\/[^\r\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\[\s\S]|[^`\\])*`|=>|\.\.\.|[\w$]+|[^\s]/g;
+  const pattern = /\/\*[\s\S]*?(?:\*\/|$)|\/\/[^\r\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\[\s\S]|[^`\\])*`|=>|\.\.\.|[\w$]+|[^\s]/g;
   for (const match of source.matchAll(pattern)) {
     const value = match[0];
     if (value.startsWith('//') || value.startsWith('/*') && !value.startsWith('/**')) continue;
@@ -209,14 +209,16 @@ export function inspectDtsFile(dtsPath, pkgName, pkgVersion, symbol) {
   for (let i = 0; i < tokens.length; i++) {
     if (tokens[i].value !== 'export') continue;
     let j = i + 1;
+    while (tokens[j]?.value.startsWith('/**')) j++;
     if (tokens[j]?.value === 'declare') j++;
+    while (tokens[j]?.value.startsWith('/**')) j++;
     const kind = tokens[j]?.value;
     if (!['function', 'class', 'const'].includes(kind) || tokens[j + 1]?.value !== symbol) continue;
     const prev = tokens[i - 1]?.value;
     const doc = prev?.startsWith('/**') ? prev : '';
     const end = boundary(tokens, j + 2, [';', 'export', ...(kind === 'class' ? ['{'] : [])], true);
     let last = end - 1;
-    if (tokens[last].value.startsWith('/**')) last--;
+    while (tokens[last].value.startsWith('/**')) last--;
     const signature = text.slice(tokens[j].start, tokens[last].end);
     const hint = doc.match(/@deprecated\b\s*([^*\r\n]*)/i);
     return {

@@ -75,7 +75,7 @@ export function createInspector() {
     const pkg = input.package.trim();
     const sym = input.symbol.trim();
     const ver = input.version?.trim() ?? null;
-    if (!pkg || !sym || pkg.length > 80 || sym.length > 121
+    if (!pkg || !sym || input.package.length > 80 || input.symbol.length > 121 || input.version?.length > 80
         || (ver !== null && !/^[A-Za-z0-9_.+-]{1,80}$/.test(ver))) throw problem(400, 'InvalidQuery');
     const key = cache.makeKey(eco, ver, pkg, sym);
     const cached = cache.get(key);
