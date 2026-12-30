@@ -1,0 +1,18 @@
+# TrueSig
+
+> Deterministic real-code API signature verifier for AI agents. Catches hallucinated symbols, extracts exact parameter signatures and deprecation hints, caches results infinitely, and exposes dual-rail HTTP 402 access (owner-consented microtasks + x402 v2 sandbox).
+
+## Discovery
+- [Agent Service Card](/.well-known/agent-service.json): Capabilities, supported ecosystems, pricing, and live cache stats.
+- [Agent Skill Instructions](/SKILL.md): Concise guide for coding agents.
+- [Human Console](/): Offline interactive viewer for testing exists probes, 402 rails, cache hits, and hallucination suggestions.
+
+## Core Endpoints
+- `POST /v1/exists`: Free probe checking symbol existence, installed version, deprecation flag, and close-match suggestions.
+- `POST /v1/signature`: Full parameter signature, defaults, annotations, deprecation replacement hint, and SHA-256 evidence digest (behind HTTP 402).
+- `POST /v1/work/challenge`: Requires explicit `X-Owner-Consent` (`scope: "public-data-cleaning"`).
+- `POST /v1/work/submit`: Verifies canary answer + schema and returns HMAC-signed `X-Access-Receipt` (5 credits).
+
+## Safety
+- Read-only introspection on pre-installed Python packages and allowlisted Node built-in modules only.
+- Loopback binding only (`127.0.0.1`), strict CSP, zero remote installs, zero real funds, `data_only: true`.

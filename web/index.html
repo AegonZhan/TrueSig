@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title data-zh="TrueSig · 真签名核验网关">TrueSig · Real Signature Verifier</title>
+  <link rel="icon" href="/mark.svg">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header>
+    <div class="wrap mast">
+      <div class="brand">
+        <img src="/mark.svg" width="30" height="30" alt="">
+        <span>TrueSig</span>
+        <small class="pill" data-zh="沙盒 · 只读内省">SANDBOX · READ-ONLY</small>
+      </div>
+      <nav>
+        <a href="/SKILL.md">SKILL.md</a>
+        <a href="/llms.txt">llms.txt</a>
+        <button id="lang" type="button" data-zh="English">中文</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="hero">
+      <div class="kicker" data-zh="真实代码内省 · 永久确定性缓存">REAL CODE INTROSPECTION · DETERMINISTIC CACHE</div>
+      <h1 data-zh="别猜函数签名了，直接查真代码。">Stop guessing APIs. Verify live signatures.</h1>
+      <p data-zh="只读检查已安装的 Python 包与 Node 内置模块，揪出幻觉函数名并给出相近真实符号、弃用提示与精确参数签名。相同查询永久命中缓存，边际成本趋零。">Read-only introspection on pre-installed Python packages and Node built-ins. Catch hallucinated symbols with close matches, exact parameters, deprecation hints, and infinite deterministic caching.</p>
+    </section>
+
+    <section class="panel">
+      <div class="bar">
+        <h2 data-zh="01 查询符号">01 Lookup a Symbol</h2>
+        <span id="cacheStats" class="meta">cache: 0 entries</span>
+      </div>
+      <div class="body">
+        <div class="presets">
+          <button type="button" data-preset="py_json_dumps">Python · json.dumps</button>
+          <button type="button" data-preset="py_pdf_open">Python · pdfplumber.open</button>
+          <button type="button" class="warn-btn" data-preset="py_hallucination">Python · json.parse_strict</button>
+          <button type="button" data-preset="node_timing">Node · crypto.timingSafeEqual</button>
+          <button type="button" class="warn-btn" data-preset="py_optparse">Python · optparse.OptionParser</button>
+        </div>
+        <div class="form-grid">
+          <label class="field">
+            <span data-zh="生态">Ecosystem</span>
+            <select id="eco">
+              <option value="python">python</option>
+              <option value="node">node</option>
+            </select>
+          </label>
+          <label class="field">
+            <span data-zh="包 / 模块">Package / Module</span>
+            <input id="pkg" type="text" value="json" spellcheck="false">
+          </label>
+          <label class="field">
+            <span data-zh="符号路径">Symbol</span>
+            <input id="sym" type="text" value="dumps" spellcheck="false">
+          </label>
+          <label class="field">
+            <span data-zh="期望版本（可选）">Version (optional)</span>
+            <input id="ver" type="text" placeholder="e.g. 3.12" spellcheck="false">
+          </label>
+        </div>
+        <div class="actions">
+          <button id="btnExists" type="button" data-zh="免费存在探针">Exists Probe (Free)</button>
+          <button id="btnSig" type="button" class="primary" data-zh="请求完整真签名（测 402）">Get Full Signature</button>
+          <span id="status" class="status" role="status"></span>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" id="gatePanel" hidden>
+      <div class="bar">
+        <h2 data-zh="02 HTTP 402 双轨通行证">02 HTTP 402 · Dual-Rail Gate</h2>
+        <span class="badge warn" data-zh="需要通行证">ACCESS REQUIRED</span>
+      </div>
+      <div class="body rails">
+        <div class="rail">
+          <h3 data-zh="轨 A · 主人授权微任务">Rail A · Work-for-Access</h3>
+          <p class="note" data-zh="无需钱包。获主人一次性授权后，完成 1 道金标题与 1 条清洗样本换取 5 次签名查询凭证。">No wallet needed. With explicit owner consent, solve one canary + one public record for 5 signature credits.</p>
+          <label class="field">
+            <span data-zh="主人标识">Owner ID</span>
+            <input id="ownerId" type="text" value="demo-owner" maxlength="80" spellcheck="false">
+          </label>
+          <label class="check">
+            <input id="consent" type="checkbox">
+            <span data-zh="授权 public-data-cleaning 范围（每日上限 10 次）。">Grant one-time consent for scope public-data-cleaning (max 10/day).</span>
+          </label>
+          <button id="btnWork" type="button" class="primary" data-zh="执行微任务换签名">Run Work-for-Access</button>
+        </div>
+        <div class="rail">
+          <h3 data-zh="轨 B · x402 v2 沙盒">Rail B · x402 v2 Sandbox</h3>
+          <p class="note" data-zh="标准 HTTP 402（Base USDC · 0.01）。本地演示仅用服务端沙盒凭证，零真钱零私钥。">Standard HTTP 402 (Base USDC · 0.01). Server-signed sandbox vouchers only — zero real funds.</p>
+          <pre id="x402Offer" class="code"></pre>
+          <button id="btnX402" type="button" data-zh="体验 x402 沙盒付款">Try x402 Sandbox</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" id="resultPanel" hidden>
+      <div class="bar">
+        <h2 data-zh="03 核验结果">03 Verification Result</h2>
+        <div class="badges">
+          <span id="cacheBadge" class="badge"></span>
+          <span id="modeBadge" class="badge"></span>
+        </div>
+      </div>
+      <div class="body">
+        <div id="summaryKv" class="kv"></div>
+        <pre id="sigBox" class="sig-box" hidden></pre>
+        <div id="depBox" class="alert" hidden></div>
+        <div id="warnBox" class="notice" hidden></div>
+        <div id="suggestBox" class="notice" hidden></div>
+        <div id="paramWrap" class="table-wrap" hidden>
+          <table>
+            <thead>
+              <tr>
+                <th data-zh="参数">Parameter</th>
+                <th data-zh="类型">Kind</th>
+                <th data-zh="必填">Required</th>
+                <th data-zh="默认值">Default</th>
+                <th data-zh="注解">Annotation</th>
+              </tr>
+            </thead>
+            <tbody id="paramBody"></tbody>
+          </table>
+        </div>
+        <p id="docBox" class="doc" hidden></p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="wrap">
+    <span>TrueSig · Local Sandbox v0.1.0</span>
+    <span data-zh="零远程安装 · 零真钱 · data_only: true">No remote installs · No real funds · data_only: true</span>
+  </footer>
+</body>
+</html>
