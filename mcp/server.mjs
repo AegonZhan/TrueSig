@@ -1,3 +1,4 @@
+#!/usr/bin/env node
 import { createInspector, existence } from '../src/inspect.mjs';
 import { serve } from './stdio.mjs';
 
@@ -5,12 +6,14 @@ const { inspect } = createInspector();
 const inputSchema = {
   type: 'object', additionalProperties: false, required: ['ecosystem', 'package', 'symbol'],
   properties: {
-    ecosystem: { description: 'Runtime to inspect, either Python modules or Node.js built-ins.', type: 'string', enum: ['python', 'node'] },
+    ecosystem: { description: 'Runtime to inspect, either Python modules or Node.js built-ins.', type: 'string', enum: ['python', 'node'], default: 'python' },
     package: {
+      default: 'json',
       type: 'string', minLength: 1, maxLength: 80,
       description: 'Trusted package name. Python supports allowlisted modules only; Node accepts built-in names such as crypto or node:crypto.',
     },
     symbol: {
+      default: 'dumps',
       type: 'string', minLength: 1, maxLength: 121,
       description: 'Case-sensitive exported symbol or dotted attribute path (e.g. dumps or timingSafeEqual).',
     },

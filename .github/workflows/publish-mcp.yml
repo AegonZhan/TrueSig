@@ -1,0 +1,77 @@
+name: Publish MCP server
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Check release version and OCI identifier
+        id: meta
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION=$(jq -er '.version' server.json)
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            VERSION=${GITHUB_REF_NAME#v}
+          fi
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Expected a release version like 1.0.0" >&2
+            exit 1
+          fi
+          jq -e --arg v "$VERSION" '
+            .version == $v and
+            any(.packages[]; .registryType == "oci" and .identifier == ("ghcr.io/aegonzhan/truesig:" + $v))
+          ' server.json
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ghcr.io/aegonzhan/truesig:${{ steps.meta.outputs.version }}
+            ghcr.io/aegonzhan/truesig:latest
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6
+
+      - name: Download and verify the latest MCP publisher
+        shell: bash
+        run: |
+          set -euo pipefail
+          release=$(curl -fsSL --retry 3 https://api.github.com/repos/modelcontextprotocol/registry/releases/latest | jq -er '.tag_name')
+          [[ "$release" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          archive=mcp-publisher_linux_amd64.tar.gz
+          url="https://github.com/modelcontextprotocol/registry/releases/download/$release/$archive"
+          curl -fsSL --retry 3 -o "$archive" "$url"
+          curl -fsSL --retry 3 -o "$archive.sigstore.json" "$url.sigstore.json"
+          cosign verify-blob "$archive" \
+            --bundle "$archive.sigstore.json" \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/$release" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com"
+          tar -xzf "$archive" mcp-publisher
+
+      - name: Publish to the Official MCP Registry
+        run: |
+          ./mcp-publisher validate
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish

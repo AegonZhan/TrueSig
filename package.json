@@ -1,12 +1,44 @@
 {
-  "name": "truesig",
-  "version": "0.1.0",
-  "private": true,
+  "name": "@aegonzhan/truesig",
+  "version": "1.0.0",
+  "description": "Verify Python and Node.js API signatures against installed code and flag deprecated APIs.",
+  "license": "MIT",
   "type": "module",
-  "description": "Real-code API signature verifier with deterministic cache and dual-rail HTTP 402 gateway.",
-  "bin": {
-    "truesig-agent": "bin/truesig-agent.mjs"
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AegonZhan/TrueSig.git"
   },
+  "engines": {
+    "node": ">=24"
+  },
+  "mcpName": "io.github.aegonzhan/truesig",
+  "bin": {
+    "truesig-mcp": "mcp/server.mjs"
+  },
+  "files": [
+    "mcp/",
+    "src/",
+    "bin/",
+    "engine/",
+    "web/",
+    "SKILL.md",
+    "llms.txt",
+    "README.md",
+    "README.zh-CN.md",
+    "LICENSE",
+    "glama.json",
+    "server.json"
+  ],
+  "keywords": [
+    "mcp",
+    "mcp-server",
+    "model-context-protocol",
+    "ai-agent",
+    "api-signatures",
+    "python",
+    "nodejs",
+    "introspection"
+  ],
   "scripts": {
     "start": "node src/server.mjs",
     "mcp": "node mcp/server.mjs",

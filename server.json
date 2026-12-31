@@ -1,0 +1,20 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.aegonzhan/truesig",
+  "title": "TrueSig",
+  "description": "Verify Python and Node.js API signatures against installed code and flag deprecated APIs.",
+  "version": "1.0.0",
+  "repository": {
+    "url": "https://github.com/AegonZhan/TrueSig",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "oci",
+      "identifier": "ghcr.io/aegonzhan/truesig:1.0.0",
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ]
+}

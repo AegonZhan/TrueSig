@@ -1,3 +1,4 @@
+import pkg from '../package.json' with { type: 'json' };
 import { once } from 'node:events';
 
 const object = v => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -50,7 +51,7 @@ export async function serve(name, tools, call, limit = 16384) {
         if (typeof params.protocolVersion !== 'string') return invalid();
         if (['2025-06-18', '2025-11-25'].includes(params.protocolVersion)) protocolVersion = params.protocolVersion;
         state = 'starting';
-        return ok({ protocolVersion, capabilities: { tools: {} }, serverInfo: { name, version: '0.1.0' } });
+        return ok({ protocolVersion, capabilities: { tools: {} }, serverInfo: { name, version: pkg.version } });
       case 'ping': return ok({});
       case 'tools/list':
       case 'tools/call':
