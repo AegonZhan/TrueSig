@@ -56,14 +56,16 @@ jobs:
 
       - name: Download and verify the latest MCP publisher
         shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          release=$(curl -fsSL --retry 3 https://api.github.com/repos/modelcontextprotocol/registry/releases/latest | jq -er '.tag_name')
+          release=$(curl -fsSL --retry 3 --retry-all-errors --retry-delay 2 -H "Authorization: Bearer ${GH_TOKEN}" https://api.github.com/repos/modelcontextprotocol/registry/releases/latest | jq -er '.tag_name')
           [[ "$release" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           archive=mcp-publisher_linux_amd64.tar.gz
           url="https://github.com/modelcontextprotocol/registry/releases/download/$release/$archive"
-          curl -fsSL --retry 3 -o "$archive" "$url"
-          curl -fsSL --retry 3 -o "$archive.sigstore.json" "$url.sigstore.json"
+          curl -fsSL --retry 3 --retry-all-errors --retry-delay 2 -o "$archive" "$url"
+          curl -fsSL --retry 3 --retry-all-errors --retry-delay 2 -o "$archive.sigstore.json" "$url.sigstore.json"
           cosign verify-blob "$archive" \
             --bundle "$archive.sigstore.json" \
             --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/$release" \
